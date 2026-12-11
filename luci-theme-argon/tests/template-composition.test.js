@@ -23,7 +23,7 @@ test('application and login compose the same head with their own resource bounda
 			assert.match(html, /data-argon-mode="dark"/);
 			assert.match(html, /name="theme-color" content="#abcdef"/);
 			assert.match(html, /--light-primary: #123456/);
-			assert.match(html, /--light-on-primary: #ffffff/);
+			assert.match(html, /--light-accent-fill: #123456/);
 			assert.match(html, /--blur-radius-light:0px/);
 			assert.match(html, /--blur-opacity-light:0.7/);
 			assert.match(html, /\/css\/base\.css/);
@@ -60,6 +60,43 @@ test('first-child entry routes identify the resolved page and retain wildcard re
 			ctx: { path: ['admin', 'network', 'network'], request_path: ['admin', 'network', 'network', 'lan'], authsession: 'session' }
 		});
 		assert.match(html, /data-page="admin-network-network-lan"/);
+	} finally { renderer.close(); }
+});
+
+test('signed-in pages reserve sidebar space before the navigation script loads', () => {
+	const renderer = createRenderer(templates);
+	try {
+		const route = ['admin', 'services', 'passwall2'];
+		const ctx = { path: route, request_path: route };
+		const sidebar = authsession => renderer.render('application', { ctx: { ...ctx, authsession } })
+			.html.match(/<div[^>]*\bid="mainmenu"[^>]*>/)[0];
+		assert.doesNotMatch(sidebar('session'), /\bstyle=/);
+		assert.match(sidebar(null), /style="display:none"/);
+	} finally { renderer.close(); }
+});
+
+test('application and login pair white accents with readable fills across default and custom palettes', () => {
+	const renderer = createRenderer(templates);
+	try {
+		const css = fs.readFileSync(path.join(__dirname, '../htdocs/luci-static/argon/css/base.css'), 'utf8');
+		assert.match(css, /--text-on-accent: #fff;/);
+		assert.match(css, /--header-color: var\(--text-on-accent\);/);
+		assert.match(css, /--header-bg: var\(--accent-fill\);/);
+		assert.match(css, /--menu-highlight-text: var\(--text-on-accent\);/);
+		assert.match(css, /--primary-button-text: var\(--text-on-accent\);/);
+		assert.match(css, /--primary-button-bg: var\(--accent-fill\);/);
+		const defaultFill = css.match(/--light-accent-fill: (#[0-9a-f]{6});/)[1];
+		for (const entry of ['application', 'sysauth']) {
+			for (const [primary, color, fill] of [
+				[undefined, '#5e72e4', defaultFill], ['#5E72E4', '#5E72E4', defaultFill],
+				['invalid', '#5e72e4', defaultFill], ['#fff', '#fff', '#757575'],
+				['#123456', '#123456', '#123456']
+			]) {
+				const { html } = renderer.render(entry, { settings: { primary } });
+				assert.ok(html.includes('--light-primary: ' + color + ';'));
+				assert.ok(html.includes('--light-accent-fill: ' + fill + ';'));
+			}
+		}
 	} finally { renderer.close(); }
 });
 
@@ -227,7 +264,7 @@ test('automatic palette and shared glass are emitted on application and anonymou
 			const custom = renderer.render(entry, { settings: { dark_primary_mode: 'custom', dark_primary: '#ffffff',
 				dark_glass_mode: 'custom', blur: '0', blur_dark: '20', transparency: '0.3', transparency_dark: '0.9' } }).html;
 			assert.match(custom, /--dark-primary: #ffffff/);
-			assert.match(custom, /--dark-on-primary: #000000/);
+			assert.match(custom, /--dark-accent-fill: #757575/);
 			assert.match(custom, /--blur-radius-dark:20px/);
 			assert.match(custom, /--blur-opacity-dark:0.9/);
 		}

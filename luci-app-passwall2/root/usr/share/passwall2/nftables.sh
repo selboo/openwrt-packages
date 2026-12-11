@@ -14,7 +14,8 @@ NFTSET_DIRECT6="psw2_direct6"
 NFTSET_VPS6="psw2_vps6"
 NFTSET_WAN6="psw2_wan6"
 
-FWMARK="0x50535732"
+# Keep the 0x00ff0000 field clear to avoid Tailscale connmark restoration.
+FWMARK="0x50005732"
 
 FWI=$(uci -q get firewall.passwall2.path 2>/dev/null)
 FAKE_IP="198.18.0.0/16"
@@ -891,8 +892,16 @@ add_firewall_rule() {
 
 	filter_direct_node_list > /dev/null 2>&1 &
 
-	nft "insert rule $NFTABLE_NAME mangle_output meta skgid $DIRECT_GID counter return comment \"PSW2_DIRECT\""
-	nft "insert rule $NFTABLE_NAME nat_output meta skgid $DIRECT_GID counter return comment \"PSW2_DIRECT\""
+	direct_users=$(config_n_get @global_forwarding[0] direct_users)
+	direct_groups=$(config_n_get @global_forwarding[0] direct_groups)
+	for u in $direct_users; do
+		nft "insert rule $NFTABLE_NAME mangle_output meta skuid "$u" counter return comment \"PSW2_DIRECT\""
+		nft "insert rule $NFTABLE_NAME nat_output meta skuid "$u" counter return comment \"PSW2_DIRECT\""
+	done
+	for g in $direct_groups $DIRECT_GID; do
+		nft "insert rule $NFTABLE_NAME mangle_output meta skgid "$g" counter return comment \"PSW2_DIRECT\""
+		nft "insert rule $NFTABLE_NAME nat_output meta skgid "$g" counter return comment \"PSW2_DIRECT\""
+	done
 
 	log_i18n 0 "%s firewall rules load complete!" "nftables"
 }
